@@ -14,7 +14,8 @@ data class MovimentacaoResponse(
     val dataHoraSaidaMillis: Long?,
     val turno: Turno,
     val tipoVaga: TipoVaga,
-    val observacao: String
+    val observacao: String,
+    val esquecido: Boolean = false
 ) {
     val emAberto: Boolean
         get() = dataHoraSaidaMillis == null

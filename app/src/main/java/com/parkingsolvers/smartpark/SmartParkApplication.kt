@@ -3,10 +3,12 @@ package com.parkingsolvers.smartpark
 import android.app.Activity
 import android.app.Application
 import android.os.Bundle
+import com.parkingsolvers.smartpark.atualizacao.AtualizacaoService
 import com.parkingsolvers.smartpark.auth.model.PerfilUsuario
 import com.parkingsolvers.smartpark.auth.service.AuthService
 import com.parkingsolvers.smartpark.dashboard.service.ConfiguracaoEstacionamentoService
 import com.parkingsolvers.smartpark.dashboard.service.DashboardService
+import com.parkingsolvers.smartpark.dashboard.service.ExportacaoService
 import com.parkingsolvers.smartpark.movimentacao.service.MovimentacaoService
 import com.parkingsolvers.smartpark.notificacao.MonitoramentoPortariaService
 import com.parkingsolvers.smartpark.notificacao.NotificacaoPortariaHelper
@@ -97,6 +99,8 @@ class AppContainer(private val application: Application) {
     )
     val configuracaoEstacionamentoService = ConfiguracaoEstacionamentoService(api, sincronizador)
     val dashboardService = DashboardService(api, sincronizador)
+    val exportacaoService = ExportacaoService(api)
+    val atualizacaoService = AtualizacaoService(api)
 
     init {
         NotificacaoPortariaHelper.garantirCanais(application)

@@ -19,7 +19,8 @@ data class VisitanteResponse(
     val registradoPor: String,
     val dataHoraEntradaMillis: Long,
     val dataHoraSaidaMillis: Long?,
-    val observacao: String
+    val observacao: String,
+    val esquecido: Boolean = false
 ) {
     val noCampus: Boolean
         get() = dataHoraSaidaMillis == null

@@ -32,7 +32,7 @@ class AuthInterceptor(private val sessaoStore: SessaoStore) : Interceptor {
     override fun intercept(chain: Interceptor.Chain): Response {
         val original = chain.request()
         val path = original.url.encodedPath
-        if (path.endsWith("/auth/login") || path.endsWith("/auth/refresh")) {
+        if (path.endsWith("/auth/login") || path.endsWith("/auth/refresh") || path.endsWith("/app/versao")) {
             return chain.proceed(original)
         }
         val token = sessaoStore.carregar()?.accessToken ?: return chain.proceed(original)
@@ -57,7 +57,7 @@ class TokenAuthenticator(
 
     override fun authenticate(route: Route?, response: Response): Request? {
         val path = response.request.url.encodedPath
-        if (path.endsWith("/auth/login") || path.endsWith("/auth/refresh")) return null
+        if (path.endsWith("/auth/login") || path.endsWith("/auth/refresh") || path.endsWith("/app/versao")) return null
         if (contarTentativas(response) >= 2) return null
 
         val tokenUsado = response.request.header("Authorization")?.removePrefix("Bearer ")?.trim()

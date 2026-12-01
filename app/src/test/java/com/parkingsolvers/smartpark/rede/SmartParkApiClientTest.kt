@@ -1,17 +1,20 @@
 package com.parkingsolvers.smartpark.rede
 
+import com.parkingsolvers.smartpark.atualizacao.AtualizacaoService
 import com.parkingsolvers.smartpark.auth.model.PerfilUsuario
 import com.parkingsolvers.smartpark.auth.service.AuthService
 import com.parkingsolvers.smartpark.compartilhado.exceptions.BloqueioTentativasException
 import com.parkingsolvers.smartpark.compartilhado.exceptions.ConflitoException
 import com.parkingsolvers.smartpark.compartilhado.exceptions.CredenciaisInvalidasException
 import com.parkingsolvers.smartpark.compartilhado.exceptions.ValidacaoException
+import com.parkingsolvers.smartpark.dashboard.model.PeriodoDashboard
 import com.parkingsolvers.smartpark.movimentacao.dto.request.EntradaRequest
 import com.parkingsolvers.smartpark.movimentacao.model.TipoVaga
 import com.parkingsolvers.smartpark.movimentacao.model.Turno
 import com.parkingsolvers.smartpark.movimentacao.service.MovimentacaoService
 import com.parkingsolvers.smartpark.servidor.dto.request.ServidorRequest
 import com.parkingsolvers.smartpark.servidor.service.ServidorService
+import com.parkingsolvers.smartpark.visitante.service.VisitanteService
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import okhttp3.mockwebserver.MockResponse
@@ -254,5 +257,108 @@ class SmartParkApiClientTest {
         val exBloq = runCatching { authService.autenticar("admin", "errada") }.exceptionOrNull()
         assertTrue(exBloq is BloqueioTentativasException)
         assertNotNull(exBloq?.message)
+    }
+
+    @Test
+    fun `mapeia campo esquecido, exportacao csv e verificacao de versao do app`() = runTest {
+        store.salvar(
+            CredenciaisSessao(
+                accessToken = "tok-port",
+                refreshToken = "tok-ref",
+                sessao = com.parkingsolvers.smartpark.auth.model.UsuarioSessao(3, "Portaria", "port", PerfilUsuario.PORTARIA)
+            )
+        )
+
+        // 1. Movimentação e Visitante com esquecido = true
+        server.enqueue(
+            MockResponse().setResponseCode(200).setBody(
+                """
+                [
+                  {
+                    "id": 10,
+                    "veiculoId": 5,
+                    "placa": "ABC1D23",
+                    "modeloCor": "Onix • Prata",
+                    "servidorNome": "Ana",
+                    "autorizado": true,
+                    "dataHoraEntrada": "2026-03-09T20:00:00Z",
+                    "dataHoraSaida": null,
+                    "turno": "NOITE",
+                    "tipoVaga": "COMUM",
+                    "observacao": "",
+                    "esquecido": true
+                  }
+                ]
+                """.trimIndent()
+            )
+        )
+        server.enqueue(
+            MockResponse().setResponseCode(200).setBody(
+                """
+                [
+                  {
+                    "id": 20,
+                    "nome": "João",
+                    "documento": "123456",
+                    "instituicaoOrigem": "IFSP",
+                    "telefone": "(11) 99999-8888",
+                    "placa": "XYZ9876",
+                    "modeloVeiculo": "Uno",
+                    "corVeiculo": "Branco",
+                    "motivoVisita": "Reunião",
+                    "setorDestino": "TI",
+                    "tipoVaga": "COMUM",
+                    "turno": "NOITE",
+                    "registradoPor": "Portaria",
+                    "dataHoraEntrada": "2026-03-09T20:00:00Z",
+                    "dataHoraSaida": null,
+                    "observacao": "",
+                    "esquecido": true
+                  }
+                ]
+                """.trimIndent()
+            )
+        )
+
+        val movs = MovimentacaoService(api, sincronizador).observarNoEstacionamento().first()
+        assertTrue(movs.first().esquecido)
+        val vis = VisitanteService(api, sincronizador).observarNoCampus().first()
+        assertTrue(vis.first().esquecido)
+        server.takeRequest()
+        server.takeRequest()
+
+        // 2. Endpoint público /app/versao sem Authorization
+        val payloadVersao = """
+            {
+              "versionCode": 2,
+              "versionName": "2.1",
+              "downloadUrl": "https://exemplo.com/SmartPark.apk",
+              "notas": "Novidades",
+              "obrigatoria": false
+            }
+        """.trimIndent()
+        server.enqueue(MockResponse().setResponseCode(200).setBody(payloadVersao))
+        server.enqueue(MockResponse().setResponseCode(200).setBody(payloadVersao))
+
+        val atualizacaoService = AtualizacaoService(api)
+        val temAtualizacao = atualizacaoService.verificarSilencioso(versionCodeAtual = 1)
+        assertNotNull(temAtualizacao)
+        assertEquals("2.1", temAtualizacao?.versionName)
+
+        val mesmaVersao = atualizacaoService.verificarSilencioso(versionCodeAtual = 2)
+        assertNull(mesmaVersao)
+
+        val reqVersao = server.takeRequest()
+        assertEquals("/app/versao", reqVersao.path)
+        assertNull(reqVersao.getHeader("Authorization"))
+        server.takeRequest()
+
+        // 3. Exportação CSV com Bearer
+        server.enqueue(MockResponse().setResponseCode(200).setBody("secao;indicador;valor;detalhe\nresumo;capacidade_total;60;\n"))
+        val csv = api.exportarDados("ocupacao", PeriodoDashboard.HOJE.name, "csv").string()
+        assertTrue(csv.contains("capacidade_total;60"))
+        val reqExp = server.takeRequest()
+        assertEquals("/exportacao/ocupacao?periodo=HOJE&formato=csv", reqExp.path)
+        assertEquals("Bearer tok-port", reqExp.getHeader("Authorization"))
     }
 }

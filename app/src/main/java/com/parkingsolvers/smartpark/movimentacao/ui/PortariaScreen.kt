@@ -45,7 +45,6 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -74,6 +73,7 @@ import com.parkingsolvers.smartpark.ui.components.SmartParkCard
 import com.parkingsolvers.smartpark.ui.components.SmartParkMotion
 import com.parkingsolvers.smartpark.ui.components.StatusBadge
 import com.parkingsolvers.smartpark.ui.components.escalaAoPressionar
+import com.parkingsolvers.smartpark.ui.theme.OcreSinal
 import com.parkingsolvers.smartpark.veiculo.dto.response.ResultadoConsultaPlaca
 import com.parkingsolvers.smartpark.veiculo.dto.response.StatusAutorizacao
 import com.parkingsolvers.smartpark.veiculo.dto.response.VeiculoResponse
@@ -89,6 +89,12 @@ fun PortariaScreen(
 ) {
     val uiState by viewModel.uiState.collectAsState()
     val noEstacionamento by viewModel.noEstacionamento.collectAsState()
+    val noEstacionamentoOrdenado = remember(noEstacionamento) {
+        noEstacionamento.sortedWith(
+            compareByDescending<MovimentacaoResponse> { it.esquecido }
+                .thenByDescending { it.dataHoraEntradaMillis }
+        )
+    }
     val historico by viewModel.historico.collectAsState()
     val correspondencias by viewModel.correspondenciasPlaca.collectAsState()
     val tempoRealConectado by viewModel.tempoRealConectado.collectAsState()
@@ -240,9 +246,7 @@ fun PortariaScreen(
                     ResultadoConsultaCard(
                         resultado = resultado,
                         movimentacaoAberta = movimentacaoAberta,
-                        onRegistrarEntrada = { permitirAvulso ->
-                            viewModel.registrarEntrada(permitirNaoAutorizado = permitirAvulso)
-                        },
+                        onRegistrarEntrada = { viewModel.registrarEntrada() },
                         onRegistrarSaida = { id -> viewModel.registrarSaida(id) },
                         onCadastrarVisitante = { onRegistrarComoVisitante(resultado.placaConsultada) }
                     )
@@ -258,7 +262,7 @@ fun PortariaScreen(
             )
         }
 
-        if (noEstacionamento.isEmpty()) {
+        if (noEstacionamentoOrdenado.isEmpty()) {
             item {
                 EmptyState(
                     icone = Icons.Default.DirectionsCar,
@@ -267,7 +271,7 @@ fun PortariaScreen(
                 )
             }
         } else {
-            items(noEstacionamento, key = { it.id }) { mov ->
+            items(noEstacionamentoOrdenado, key = { it.id }) { mov ->
                 MovimentacaoAtivaCard(
                     movimentacao = mov,
                     onRegistrarSaida = { viewModel.registrarSaida(mov.id) },
@@ -535,10 +539,6 @@ private fun HistoricoItem(
                     (movimentacao.dataHoraSaidaMillis?.let { Formatadores.formatarHora(it) } ?: "--:--"),
                 style = MaterialTheme.typography.labelMedium
             )
-            if (!movimentacao.autorizado) {
-                Spacer(modifier = Modifier.width(8.dp))
-                StatusBadge(texto = "Excepcional", tone = BadgeTone.ALERTA)
-            }
         }
     }
 }
@@ -547,7 +547,7 @@ private fun HistoricoItem(
 private fun ResultadoConsultaCard(
     resultado: ResultadoConsultaPlaca,
     movimentacaoAberta: MovimentacaoResponse?,
-    onRegistrarEntrada: (permitirAvulso: Boolean) -> Unit,
+    onRegistrarEntrada: () -> Unit,
     onRegistrarSaida: (movimentacaoId: Long) -> Unit,
     onCadastrarVisitante: () -> Unit
 ) {
@@ -614,7 +614,7 @@ private fun ResultadoConsultaCard(
                 resultado.autorizado -> {
                     val acaoInteraction = remember { MutableInteractionSource() }
                     Button(
-                        onClick = { onRegistrarEntrada(false) },
+                        onClick = onRegistrarEntrada,
                         interactionSource = acaoInteraction,
                         modifier = Modifier
                             .fillMaxWidth()
@@ -635,16 +635,12 @@ private fun ResultadoConsultaCard(
                         ) {
                             Text("Registrar como visitante externo")
                         }
-                    }
-                    val excInteraction = remember { MutableInteractionSource() }
-                    OutlinedButton(
-                        onClick = { onRegistrarEntrada(true) },
-                        interactionSource = excInteraction,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .escalaAoPressionar(excInteraction)
-                    ) {
-                        Text("Liberar entrada excepcional")
+                    } else {
+                        Text(
+                            text = "Entrada bloqueada conforme regras do campus. Regularize o cadastro do veículo.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.error
+                        )
                     }
                 }
             }
@@ -658,7 +654,10 @@ private fun MovimentacaoAtivaCard(
     onRegistrarSaida: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    SmartParkCard(modifier = modifier.fillMaxWidth()) {
+    SmartParkCard(
+        modifier = modifier.fillMaxWidth(),
+        borderColor = if (movimentacao.esquecido) OcreSinal.copy(alpha = 0.7f) else MaterialTheme.colorScheme.outlineVariant
+    ) {
         Column(
             modifier = Modifier.padding(14.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)
@@ -678,6 +677,9 @@ private fun MovimentacaoAtivaCard(
                         else -> BadgeTone.INFO
                     }
                 )
+            }
+            if (movimentacao.esquecido) {
+                StatusBadge(texto = "Esquecido (dia anterior)", tone = BadgeTone.ALERTA)
             }
             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(
@@ -703,10 +705,15 @@ private fun MovimentacaoAtivaCard(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
+                val horarioTexto = if (movimentacao.esquecido) {
+                    "Entrada em ${Formatadores.formatarDataHora(movimentacao.dataHoraEntradaMillis)} (${movimentacao.turno.label})"
+                } else {
+                    "Entrada às ${Formatadores.formatarHora(movimentacao.dataHoraEntradaMillis)} (${movimentacao.turno.label})"
+                }
                 Text(
-                    text = "Entrada às ${Formatadores.formatarHora(movimentacao.dataHoraEntradaMillis)} (${movimentacao.turno.label})",
+                    text = horarioTexto,
                     style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = if (movimentacao.esquecido) OcreSinal else MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.weight(1f)
                 )
                 Spacer(modifier = Modifier.width(8.dp))

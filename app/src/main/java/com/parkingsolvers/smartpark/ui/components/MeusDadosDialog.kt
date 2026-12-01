@@ -3,11 +3,13 @@ package com.parkingsolvers.smartpark.ui.components
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -19,13 +21,17 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
+import com.parkingsolvers.smartpark.BuildConfig
+import com.parkingsolvers.smartpark.atualizacao.AtualizacaoService
 import com.parkingsolvers.smartpark.auth.model.UsuarioSessao
 import com.parkingsolvers.smartpark.auth.service.AuthService
 import com.parkingsolvers.smartpark.compartilhado.exceptions.RegraDeNegocioException
 import com.parkingsolvers.smartpark.compartilhado.exceptions.ValidacaoException
+import com.parkingsolvers.smartpark.rede.VersaoAppApiResponse
 import com.parkingsolvers.smartpark.usuario.dto.request.AtualizarUsuarioRequest
 import com.parkingsolvers.smartpark.usuario.service.UsuarioService
 import kotlinx.coroutines.launch
@@ -39,6 +45,8 @@ fun MeusDadosDialog(
     sessao: UsuarioSessao,
     usuarioService: UsuarioService,
     authService: AuthService,
+    atualizacaoService: AtualizacaoService? = null,
+    onAtualizacaoEncontrada: (VersaoAppApiResponse) -> Unit = {},
     onDismiss: () -> Unit,
     onSalvo: () -> Unit
 ) {
@@ -50,6 +58,8 @@ fun MeusDadosDialog(
     var erroGeral by remember { mutableStateOf<String?>(null) }
     var errosCampos by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
     var salvando by remember { mutableStateOf(false) }
+    var verificandoAtualizacao by remember { mutableStateOf(false) }
+    var infoAtualizacao by remember { mutableStateOf<String?>(null) }
 
     LaunchedEffect(sessao.usuarioId) {
         try {
@@ -118,6 +128,51 @@ fun MeusDadosDialog(
                         color = MaterialTheme.colorScheme.error,
                         style = MaterialTheme.typography.bodySmall
                     )
+                }
+
+                if (atualizacaoService != null) {
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "Versão ${BuildConfig.VERSION_NAME}",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        TextButton(
+                            enabled = !verificandoAtualizacao,
+                            onClick = {
+                                scope.launch {
+                                    verificandoAtualizacao = true
+                                    infoAtualizacao = null
+                                    try {
+                                        val nova = atualizacaoService.verificarManual()
+                                        if (nova != null) {
+                                            onAtualizacaoEncontrada(nova)
+                                        } else {
+                                            infoAtualizacao = "Você já está na versão mais recente (v${BuildConfig.VERSION_NAME})."
+                                        }
+                                    } catch (e: RegraDeNegocioException) {
+                                        infoAtualizacao = e.message
+                                    } finally {
+                                        verificandoAtualizacao = false
+                                    }
+                                }
+                            }
+                        ) {
+                            Text(if (verificandoAtualizacao) "Verificando..." else "Verificar atualização")
+                        }
+                    }
+                    infoAtualizacao?.let { msg ->
+                        Text(
+                            text = msg,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
                 }
             }
         },

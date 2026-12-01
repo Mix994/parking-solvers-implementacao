@@ -124,7 +124,8 @@ data class MovimentacaoApiResponse(
     val dataHoraSaida: String? = null,
     val turno: Turno,
     val tipoVaga: TipoVaga,
-    val observacao: String = ""
+    val observacao: String = "",
+    val esquecido: Boolean = false
 ) {
     fun paraDominio() = MovimentacaoResponse(
         id = id,
@@ -137,7 +138,8 @@ data class MovimentacaoApiResponse(
         dataHoraSaidaMillis = Iso8601.paraMillisOuNulo(dataHoraSaida),
         turno = turno,
         tipoVaga = tipoVaga,
-        observacao = observacao
+        observacao = observacao,
+        esquecido = esquecido
     )
 }
 
@@ -157,7 +159,8 @@ data class VisitanteApiResponse(
     val registradoPor: String,
     val dataHoraEntrada: String,
     val dataHoraSaida: String? = null,
-    val observacao: String = ""
+    val observacao: String = "",
+    val esquecido: Boolean = false
 ) {
     fun paraDominio() = VisitanteResponse(
         id = id,
@@ -175,6 +178,15 @@ data class VisitanteApiResponse(
         registradoPor = registradoPor,
         dataHoraEntradaMillis = Iso8601.paraMillis(dataHoraEntrada),
         dataHoraSaidaMillis = Iso8601.paraMillisOuNulo(dataHoraSaida),
-        observacao = observacao
+        observacao = observacao,
+        esquecido = esquecido
     )
 }
+
+data class VersaoAppApiResponse(
+    val versionCode: Int,
+    val versionName: String,
+    val downloadUrl: String,
+    val notas: String = "",
+    val obrigatoria: Boolean = false
+)

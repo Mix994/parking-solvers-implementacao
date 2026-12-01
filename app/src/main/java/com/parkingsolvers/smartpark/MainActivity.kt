@@ -12,13 +12,19 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.animation.togetherWith
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.parkingsolvers.smartpark.auth.ui.LoginScreen
 import com.parkingsolvers.smartpark.auth.ui.LoginViewModel
 import com.parkingsolvers.smartpark.notificacao.NotificacaoPortariaHelper
+import com.parkingsolvers.smartpark.rede.VersaoAppApiResponse
 import com.parkingsolvers.smartpark.ui.components.AppShell
+import com.parkingsolvers.smartpark.ui.components.AtualizacaoDisponivelDialog
 import com.parkingsolvers.smartpark.ui.components.SmartParkMotion
 import com.parkingsolvers.smartpark.ui.theme.ParkingSolversTheme
 
@@ -34,6 +40,16 @@ class MainActivity : ComponentActivity() {
         setContent {
             ParkingSolversTheme {
                 val sessao by container.authService.sessaoAtual.collectAsState()
+                var atualizacaoDisponivel by remember { mutableStateOf<VersaoAppApiResponse?>(null) }
+                var mostrarDialogoAtualizacao by remember { mutableStateOf(false) }
+
+                LaunchedEffect(Unit) {
+                    val versaoRemota = container.atualizacaoService.verificarSilencioso()
+                    if (versaoRemota != null) {
+                        atualizacaoDisponivel = versaoRemota
+                        mostrarDialogoAtualizacao = true
+                    }
+                }
 
                 AnimatedContent(
                     targetState = sessao,
@@ -58,9 +74,22 @@ class MainActivity : ComponentActivity() {
                         AppShell(
                             sessao = usuarioLogado,
                             container = container,
+                            atualizacaoDisponivel = atualizacaoDisponivel,
+                            onAbrirAtualizacao = { versao ->
+                                atualizacaoDisponivel = versao
+                                mostrarDialogoAtualizacao = true
+                            },
                             onSair = { container.authService.sair() }
                         )
                     }
+                }
+
+                if (mostrarDialogoAtualizacao && atualizacaoDisponivel != null) {
+                    AtualizacaoDisponivelDialog(
+                        versao = atualizacaoDisponivel!!,
+                        atualizacaoService = container.atualizacaoService,
+                        onDismiss = { mostrarDialogoAtualizacao = false }
+                    )
                 }
             }
         }

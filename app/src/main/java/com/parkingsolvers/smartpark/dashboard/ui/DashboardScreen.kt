@@ -22,8 +22,10 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.EvStation
+import androidx.compose.material.icons.filled.FileDownload
 import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material.icons.filled.Tune
+import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilledTonalIconButton
@@ -46,11 +48,14 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.parkingsolvers.smartpark.dashboard.model.PeriodoDashboard
+import com.parkingsolvers.smartpark.dashboard.service.FormatoExportacao
+import com.parkingsolvers.smartpark.dashboard.service.TipoExportacao
 import com.parkingsolvers.smartpark.ui.components.BadgeTone
 import com.parkingsolvers.smartpark.ui.components.FeedbackAnimado
 import com.parkingsolvers.smartpark.ui.components.PageHeader
@@ -58,16 +63,21 @@ import com.parkingsolvers.smartpark.ui.components.SmartParkCard
 import com.parkingsolvers.smartpark.ui.components.SmartParkMotion
 import com.parkingsolvers.smartpark.ui.components.StatusBadge
 import com.parkingsolvers.smartpark.ui.components.escalaAoPressionar
+import com.parkingsolvers.smartpark.ui.theme.OcreContainer
+import com.parkingsolvers.smartpark.ui.theme.OcreSinal
 
 @Composable
 fun DashboardScreen(
     viewModel: DashboardViewModel,
-    podeConfigurarVagas: Boolean = false
+    podeConfigurarVagas: Boolean = false,
+    podeExportarDados: Boolean = true
 ) {
     val dados by viewModel.dashboard.collectAsState()
     val periodo by viewModel.periodo.collectAsState()
     val uiState by viewModel.uiState.collectAsState()
+    val context = LocalContext.current
     var mostrarDialogoCapacidade by remember { mutableStateOf(false) }
+    var mostrarDialogoExportacao by remember { mutableStateOf(false) }
 
     LazyColumn(
         modifier = Modifier
@@ -131,6 +141,33 @@ fun DashboardScreen(
                             maxLines = 1,
                             softWrap = false
                         )
+                    }
+                }
+            }
+        }
+
+        if (podeExportarDados && dados != null) {
+            item {
+                val exportarInteraction = remember { MutableInteractionSource() }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.End
+                ) {
+                    OutlinedButton(
+                        onClick = {
+                            viewModel.limparErrosExportacao()
+                            mostrarDialogoExportacao = true
+                        },
+                        interactionSource = exportarInteraction,
+                        modifier = Modifier.escalaAoPressionar(exportarInteraction)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.FileDownload,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text("Exportar dados (${periodo.label})", maxLines = 1, softWrap = false)
                     }
                 }
             }
@@ -207,6 +244,42 @@ fun DashboardScreen(
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.9f)
                         )
+                    }
+                }
+            }
+
+            if (dashboard.veiculosEsquecidosAgora > 0) {
+                item {
+                    SmartParkCard(
+                        modifier = Modifier.fillMaxWidth(),
+                        containerColor = OcreContainer,
+                        borderColor = OcreSinal.copy(alpha = 0.55f)
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(14.dp),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Warning,
+                                contentDescription = null,
+                                tint = OcreSinal
+                            )
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = "${dashboard.veiculosEsquecidosAgora} veículo(s) com entrada em dia anterior",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    color = OcreSinal
+                                )
+                                Text(
+                                    text = "Ainda constam sem baixa de saída. Verifique Portaria ou Visitantes.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = OcreSinal.copy(alpha = 0.9f)
+                                )
+                            }
+                        }
                     }
                 }
             }
@@ -464,6 +537,106 @@ fun DashboardScreen(
             }
         )
     }
+
+    if (mostrarDialogoExportacao) {
+        ExportarDadosDialog(
+            periodoLabel = periodo.label,
+            exportando = uiState.exportando,
+            erro = uiState.erroExportacao,
+            onDismiss = { if (!uiState.exportando) mostrarDialogoExportacao = false },
+            onExportar = { tipo, formato ->
+                viewModel.exportarDados(
+                    context = context,
+                    tipo = tipo,
+                    formato = formato,
+                    onSucesso = { mostrarDialogoExportacao = false }
+                )
+            }
+        )
+    }
+}
+
+@Composable
+private fun ExportarDadosDialog(
+    periodoLabel: String,
+    exportando: Boolean,
+    erro: String?,
+    onDismiss: () -> Unit,
+    onExportar: (TipoExportacao, FormatoExportacao) -> Unit
+) {
+    var tipoSelecionado by remember { mutableStateOf(TipoExportacao.OCUPACAO) }
+    var formatoSelecionado by remember { mutableStateOf(FormatoExportacao.CSV) }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Exportar dados ($periodoLabel)") },
+        text = {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Text(
+                    text = "Gere um arquivo para abrir em planilhas ou compartilhar com outros aplicativos.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+
+                Text("Dados a exportar:", style = MaterialTheme.typography.labelMedium)
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    TipoExportacao.entries.forEach { tipo ->
+                        FilterChip(
+                            selected = tipoSelecionado == tipo,
+                            onClick = { if (!exportando) tipoSelecionado = tipo },
+                            label = { Text(tipo.label, maxLines = 1, softWrap = false) }
+                        )
+                    }
+                }
+
+                Text("Formato do arquivo:", style = MaterialTheme.typography.labelMedium)
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    FormatoExportacao.entries.forEach { formato ->
+                        FilterChip(
+                            selected = formatoSelecionado == formato,
+                            onClick = { if (!exportando) formatoSelecionado = formato },
+                            label = { Text(formato.label, maxLines = 1, softWrap = false) }
+                        )
+                    }
+                }
+
+                if (exportando) {
+                    LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                }
+
+                FeedbackAnimado(mensagem = erro, ehErro = true)
+            }
+        },
+        confirmButton = {
+            val interaction = remember { MutableInteractionSource() }
+            Button(
+                onClick = { onExportar(tipoSelecionado, formatoSelecionado) },
+                enabled = !exportando,
+                interactionSource = interaction,
+                modifier = Modifier.escalaAoPressionar(interaction)
+            ) {
+                Text(if (exportando) "Gerando..." else "Exportar e compartilhar")
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss, enabled = !exportando) {
+                Text("Cancelar")
+            }
+        }
+    )
 }
 
 @Composable

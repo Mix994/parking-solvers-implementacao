@@ -28,6 +28,7 @@ import androidx.compose.material.icons.filled.AccountCircle
 import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.NotificationsOff
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.SystemUpdate
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -74,6 +75,7 @@ import com.parkingsolvers.smartpark.dashboard.ui.VagasDisponiveisScreen
 import com.parkingsolvers.smartpark.movimentacao.ui.PortariaScreen
 import com.parkingsolvers.smartpark.movimentacao.ui.PortariaViewModel
 import com.parkingsolvers.smartpark.notificacao.NotificacaoPortariaHelper
+import com.parkingsolvers.smartpark.rede.VersaoAppApiResponse
 import com.parkingsolvers.smartpark.servidor.ui.ServidorViewModel
 import com.parkingsolvers.smartpark.servidor.ui.ServidoresScreen
 import com.parkingsolvers.smartpark.ui.navigation.AbaNavegacao
@@ -89,6 +91,8 @@ import com.parkingsolvers.smartpark.visitante.ui.VisitantesScreen
 fun AppShell(
     sessao: UsuarioSessao,
     container: AppContainer,
+    atualizacaoDisponivel: VersaoAppApiResponse? = null,
+    onAbrirAtualizacao: (VersaoAppApiResponse) -> Unit = {},
     onSair: () -> Unit
 ) {
     val navController = rememberNavController()
@@ -224,6 +228,20 @@ fun AppShell(
                         val alertaInteraction = remember { MutableInteractionSource() }
                         val perfilInteraction = remember { MutableInteractionSource() }
                         val sairInteraction = remember { MutableInteractionSource() }
+                        if (atualizacaoDisponivel != null) {
+                            val updateInteraction = remember { MutableInteractionSource() }
+                            IconButton(
+                                onClick = { onAbrirAtualizacao(atualizacaoDisponivel) },
+                                interactionSource = updateInteraction,
+                                modifier = Modifier.escalaAoPressionar(updateInteraction, 0.9f)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.SystemUpdate,
+                                    contentDescription = "Atualização disponível",
+                                    tint = MaterialTheme.colorScheme.primary
+                                )
+                            }
+                        }
                         if (ehPortariaOuAdmin) {
                             val alertasLigados = alertasForaDoAppAtivos && permissaoNotificacaoConcedida
                             IconButton(
@@ -375,7 +393,8 @@ fun AppShell(
                     val vm: DashboardViewModel = viewModel(
                         factory = DashboardViewModel.factory(
                             dashboardService = container.dashboardService,
-                            configuracaoService = container.configuracaoEstacionamentoService
+                            configuracaoService = container.configuracaoEstacionamentoService,
+                            exportacaoService = container.exportacaoService
                         )
                     )
                     VagasDisponiveisScreen(viewModel = vm)
@@ -385,12 +404,14 @@ fun AppShell(
                     val vm: DashboardViewModel = viewModel(
                         factory = DashboardViewModel.factory(
                             dashboardService = container.dashboardService,
-                            configuracaoService = container.configuracaoEstacionamentoService
+                            configuracaoService = container.configuracaoEstacionamentoService,
+                            exportacaoService = container.exportacaoService
                         )
                     )
                     DashboardScreen(
                         viewModel = vm,
-                        podeConfigurarVagas = sessao.perfil == PerfilUsuario.ADMIN
+                        podeConfigurarVagas = sessao.perfil == PerfilUsuario.ADMIN,
+                        podeExportarDados = sessao.perfil == PerfilUsuario.ADMIN || sessao.perfil == PerfilUsuario.PORTARIA
                     )
                 }
 
@@ -469,6 +490,11 @@ fun AppShell(
             sessao = sessao,
             usuarioService = container.usuarioService,
             authService = container.authService,
+            atualizacaoService = container.atualizacaoService,
+            onAtualizacaoEncontrada = { versao ->
+                mostrarMeusDados = false
+                onAbrirAtualizacao(versao)
+            },
             onDismiss = { mostrarMeusDados = false },
             onSalvo = { mostrarMeusDados = false }
         )

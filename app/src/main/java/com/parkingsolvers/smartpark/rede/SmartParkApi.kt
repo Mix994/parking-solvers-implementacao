@@ -11,6 +11,7 @@ import com.parkingsolvers.smartpark.usuario.dto.request.AtualizarUsuarioRequest
 import com.parkingsolvers.smartpark.usuario.dto.request.UsuarioRequest
 import com.parkingsolvers.smartpark.usuario.dto.response.UsuarioResponse
 import com.parkingsolvers.smartpark.visitante.dto.request.VisitanteRequest
+import okhttp3.ResponseBody
 import retrofit2.Call
 import retrofit2.http.Body
 import retrofit2.http.GET
@@ -136,4 +137,15 @@ interface SmartParkApi {
 
     @PUT("configuracao-estacionamento")
     suspend fun atualizarConfiguracao(@Body request: ConfiguracaoApiDto): ConfiguracaoApiDto
+
+    // Exportação e Versão do App
+    @GET("exportacao/{tipo}")
+    suspend fun exportarDados(
+        @Path("tipo") tipo: String,
+        @Query("periodo") periodo: String,
+        @Query("formato") formato: String
+    ): ResponseBody
+
+    @GET("app/versao")
+    suspend fun obterVersaoApp(): VersaoAppApiResponse
 }

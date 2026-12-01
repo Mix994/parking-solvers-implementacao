@@ -52,6 +52,7 @@ import com.parkingsolvers.smartpark.ui.components.PlacaMercosulChip
 import com.parkingsolvers.smartpark.ui.components.SmartParkCard
 import com.parkingsolvers.smartpark.ui.components.StatusBadge
 import com.parkingsolvers.smartpark.ui.components.escalaAoPressionar
+import com.parkingsolvers.smartpark.ui.theme.OcreSinal
 import com.parkingsolvers.smartpark.visitante.dto.request.VisitanteRequest
 import com.parkingsolvers.smartpark.visitante.dto.response.VisitanteResponse
 
@@ -79,7 +80,11 @@ fun VisitantesScreen(
 
     val termo = uiState.termoBusca.trim()
     val noCampusFiltrados = remember(noCampus, termo) {
-        if (termo.isBlank()) noCampus else noCampus.filter { combinaBusca(it, termo) }
+        val filtrados = if (termo.isBlank()) noCampus else noCampus.filter { combinaBusca(it, termo) }
+        filtrados.sortedWith(
+            compareByDescending<VisitanteResponse> { it.esquecido }
+                .thenByDescending { it.dataHoraEntradaMillis }
+        )
     }
     val encerradosFiltrados = remember(historico, termo) {
         historico.filter { !it.noCampus && (termo.isBlank() || combinaBusca(it, termo)) }.take(15)
@@ -219,7 +224,10 @@ private fun VisitanteAtivoCard(
     onRegistrarSaida: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    SmartParkCard(modifier = modifier.fillMaxWidth()) {
+    SmartParkCard(
+        modifier = modifier.fillMaxWidth(),
+        borderColor = if (visitante.esquecido) OcreSinal.copy(alpha = 0.7f) else MaterialTheme.colorScheme.outlineVariant
+    ) {
         Column(
             modifier = Modifier.padding(14.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)
@@ -239,6 +247,9 @@ private fun VisitanteAtivoCard(
                         else -> BadgeTone.INFO
                     }
                 )
+            }
+            if (visitante.esquecido) {
+                StatusBadge(texto = "Esquecido (dia anterior)", tone = BadgeTone.ALERTA)
             }
 
             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -275,10 +286,15 @@ private fun VisitanteAtivoCard(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
+                val horarioTexto = if (visitante.esquecido) {
+                    "Entrada em ${Formatadores.formatarDataHora(visitante.dataHoraEntradaMillis)} (${visitante.turno.label})"
+                } else {
+                    "Entrada às ${Formatadores.formatarHora(visitante.dataHoraEntradaMillis)} (${visitante.turno.label})"
+                }
                 Text(
-                    text = "Entrada às ${Formatadores.formatarHora(visitante.dataHoraEntradaMillis)} (${visitante.turno.label})",
+                    text = horarioTexto,
                     style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = if (visitante.esquecido) OcreSinal else MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.weight(1f)
                 )
                 Spacer(modifier = Modifier.width(8.dp))

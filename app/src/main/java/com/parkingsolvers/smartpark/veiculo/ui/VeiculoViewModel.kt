@@ -111,8 +111,7 @@ class VeiculoViewModel(
                     EntradaRequest(
                         placa = placa,
                         tipoVaga = tipoVaga,
-                        observacao = "Estacionamento simulado pelo servidor",
-                        permitirNaoAutorizado = false
+                        observacao = "Estacionamento simulado pelo servidor"
                     )
                 )
                 _uiState.update {

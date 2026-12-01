@@ -205,7 +205,7 @@ class PortariaViewModel(
         }
     }
 
-    fun registrarEntrada(permitirNaoAutorizado: Boolean = false) {
+    fun registrarEntrada() {
         val estado = _uiState.value
         viewModelScope.launch {
             _uiState.update { it.copy(erro = null, mensagemFeedback = null) }
@@ -213,9 +213,7 @@ class PortariaViewModel(
                 movimentacaoService.registrarEntrada(
                     EntradaRequest(
                         placa = estado.placaBusca,
-                        tipoVaga = estado.tipoVagaSelecionado,
-                        observacao = if (permitirNaoAutorizado) "Liberação excepcional pela portaria" else "",
-                        permitirNaoAutorizado = permitirNaoAutorizado
+                        tipoVaga = estado.tipoVagaSelecionado
                     )
                 )
                 _uiState.update {
