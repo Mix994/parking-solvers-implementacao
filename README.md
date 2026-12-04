@@ -2,7 +2,7 @@
 
 Aplicativo Android nativo (**Kotlin**, **Jetpack Compose**, **Retrofit 2**, **OkHttp 4** e **JWT**) do sistema **SmartPark**, vinculado como submódulo `3.Implementacao` do repositório principal [parking-solvers](https://github.com/Mix994/parking-solvers).
 
-> **Sobre esta branch (`feat/api-spring-boot`):** o banco local SQLite/Room foi removido e substituído por comunicação direta via API REST com o servidor Spring Boot (`3.Servidor-API`). O app opera em modo **online-only**. A branch `main` mantém a versão anterior com Room.
+> **Arquitetura atual (`main`):** o aplicativo comunica-se diretamente via API REST com o servidor Spring Boot (`3.Servidor-API`), operando em modo **online-only** com persistência centralizada em PostgreSQL.
 
 ---
 
